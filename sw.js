@@ -1,10 +1,10 @@
-const CACHE = 'adhkar-v2';
+const CACHE = 'adhkar-v3';
 const ASSETS = [
   './',
   'index.html',
-  'styles.css',
-  'app.js',
-  'data.js',
+  'styles.css?v=2',
+  'app.js?v=2',
+  'data.js?v=2',
   'manifest.json',
   'icons/icon-192.png',
   'icons/icon-512.png',
