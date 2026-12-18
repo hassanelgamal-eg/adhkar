@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.hassanelgamal_eg.twa",
+      "sha256_cert_fingerprints": [
+        "11:3A:D5:61:08:F6:D4:5A:20:AB:59:42:29:C9:E7:96:82:D3:26:A3:CE:4B:B0:48:2E:82:73:8C:76:AB:9C:44"
+      ]
+    }
+  }
+]
