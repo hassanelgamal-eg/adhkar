@@ -54,7 +54,7 @@ jobs:
         env:
           BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KEYSTORE_PASS }}
           BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEYSTORE_PASS }}
-        run: bubblewrap build --skipPwaValidation
+        run: yes y | bubblewrap build --skipPwaValidation
 
       - name: List outputs
         run: ls -la
