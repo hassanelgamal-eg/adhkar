@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="أذكار">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
 <header class="topbar">
@@ -23,7 +23,7 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="الأقسام"></nav>
 
 <main>
-  <div class="section-head">
+  <div class="section-head" id="sectionHead">
     <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog">
       <div class="prog-bar" id="progBar"></div>
     </div>
@@ -35,13 +35,53 @@
 
   <div id="cards" class="cards"></div>
 
+  <section id="reminderPanel" class="reminder" hidden>
+    <div class="card settings">
+      <div class="switch-row">
+        <span class="switch-label">تذكير الصلاة على النبي</span>
+        <label class="switch">
+          <input type="checkbox" id="remEnabled">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p class="hint">لما الوقت يجي والتطبيق مفتوح (أو في الخلفية قريب): تسمع الصوت ويطلع إشعار فيه نص الصلاة على النبي.</p>
+
+      <div id="remList" class="rem-list"></div>
+
+      <div class="rem-add">
+        <input type="time" id="remTime" value="10:00" aria-label="الوقت">
+        <select id="remDays" aria-label="التكرار">
+          <option value="friday">كل جمعة</option>
+          <option value="daily">كل يوم</option>
+          <option value="0">الأحد</option>
+          <option value="1">الاتنين</option>
+          <option value="2">الثلاث</option>
+          <option value="3">الأربع</option>
+          <option value="4">الخميس</option>
+          <option value="6">السبت</option>
+        </select>
+        <button type="button" id="remAdd" class="btn-small">زوّد وقت</button>
+      </div>
+
+      <div class="rem-actions">
+        <button type="button" id="remTest" class="btn-main">جرّب دلوقتي</button>
+        <button type="button" id="remPerm" class="btn-ghost">فعّل الإشعارات</button>
+      </div>
+
+      <p class="hint status" id="remStatus"></p>
+      <p class="hint small">الصوت والتطبيق مقفول: أندرويد بيمنع تشغيل صوت من صفحة مقفولة. أقصى حاجة نقدر نعملها إشعار، وهو كمان مش مضمون ١٠٠٪.</p>
+    </div>
+  </section>
+
   <p class="foot">
     النصوص منقولة بالنص من «حصن المسلم من أذكار الكتاب والسنة» — سعيد بن علي بن وهف القحطاني.<br>
     التقدّم محفوظ على جهازك، والتطبيق يشتغل بدون إنترنت.
   </p>
 </main>
 
-<script src="data.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<audio id="remAudio" src="audio/salat.mp3" preload="auto"></audio>
+
+<script src="data.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>
