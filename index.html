@@ -1,114 +1,22 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>أذكار</title>
-<meta name="description" content="أذكار الصباح والمساء والنوم وبعد الصلاة، من «حصن المسلم»، مع عدّاد وتقدّم محفوظ على جهازك.">
-<meta name="theme-color" content="#0f766e">
+<title>الأذكار</title>
+<meta name="theme-color" content="#FAF6EE">
+<meta name="description" content="أذكار الصباح والمساء والنوم وبعد الصلاة من حصن المسلم، مع عدّاد وتذكير.">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icons/icon-192.png" sizes="192x192">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="أذكار">
-<meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=8">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+<link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body>
-<header class="topbar">
-  <h1>أذكار</h1>
-  <p class="sub">من «حصن المسلم» للقحطاني</p>
-</header>
-
-<nav class="tabs" id="tabs" role="tablist" aria-label="الأقسام"></nav>
-
-<main>
-  <div class="section-head" id="sectionHead">
-    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog">
-      <div class="prog-bar" id="progBar"></div>
-    </div>
-    <div class="meta">
-      <span id="progText">٠ من ٠</span>
-      <button id="resetBtn" class="reset" type="button">ابدأ من جديد</button>
-    </div>
-  </div>
-
-  <div id="cards" class="cards"></div>
-
-  <section id="reminderPanel" class="reminder" hidden>
-    <div class="card settings">
-      <div class="switch-row">
-        <span class="switch-label">تذكير الصلاة على النبي</span>
-        <label class="switch">
-          <input type="checkbox" id="remEnabled">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <p class="hint">لما الوقت يجي والتطبيق مفتوح (أو في الخلفية قريب): تسمع الصوت ويطلع إشعار فيه نص الصلاة على النبي.</p>
-
-      <div class="seg" id="remMode" role="tablist" aria-label="نوع التذكير">
-        <button type="button" class="seg-btn active" data-mode="times" role="tab" aria-selected="true">أوقات محددة</button>
-        <button type="button" class="seg-btn" data-mode="interval" role="tab" aria-selected="false">كل مدة</button>
-      </div>
-
-      <div id="timesBlock">
-        <div id="remList" class="rem-list"></div>
-        <div class="rem-add">
-          <input type="time" id="remTime" value="10:00" aria-label="الوقت">
-          <select id="remDays" aria-label="التكرار">
-            <option value="friday">كل جمعة</option>
-            <option value="daily">كل يوم</option>
-            <option value="0">الأحد</option>
-            <option value="1">الاتنين</option>
-            <option value="2">الثلاث</option>
-            <option value="3">الأربع</option>
-            <option value="4">الخميس</option>
-            <option value="6">السبت</option>
-          </select>
-          <button type="button" id="remAdd" class="btn-small">زوّد وقت</button>
-        </div>
-      </div>
-
-      <div id="intervalBlock" hidden>
-        <div class="switch-row spaced">
-          <span class="switch-label">شغّل التذكير المتكرر</span>
-          <label class="switch">
-            <input type="checkbox" id="intEnabled">
-            <span class="slider"></span>
-          </label>
-        </div>
-        <div class="rem-add">
-          <select id="intMinutes" aria-label="المدة">
-            <option value="5">كل 5 دقايق</option>
-            <option value="10" selected>كل 10 دقايق</option>
-            <option value="15">كل 15 دقيقة</option>
-            <option value="30">كل 30 دقيقة</option>
-            <option value="60">كل 60 دقيقة (ساعة)</option>
-          </select>
-        </div>
-        <p class="hint status" id="intCountdown">—</p>
-        <p class="hint small">العدّ بيبدأ من لحظة التفعيل، وبيكمّل لو التطبيق فضل مفتوح.</p>
-      </div>
-
-      <div class="rem-actions">
-        <button type="button" id="remTest" class="btn-main">جرّب دلوقتي</button>
-        <button type="button" id="remPerm" class="btn-ghost">فعّل الإشعارات</button>
-      </div>
-
-      <p class="hint status" id="remStatus"></p>
-      <p class="hint small">الصوت والتطبيق مقفول: أندرويد بيمنع تشغيل صوت من صفحة مقفولة. أقصى حاجة نقدر نعملها إشعار، وهو كمان مش مضمون ١٠٠٪.</p>
-    </div>
-  </section>
-
-  <p class="foot">
-    النصوص منقولة بالنص من «حصن المسلم من أذكار الكتاب والسنة» — سعيد بن علي بن وهف القحطاني.<br>
-    التقدّم محفوظ على جهازك، والتطبيق يشتغل بدون إنترنت.
-  </p>
-</main>
-
-<audio id="remAudio" src="audio/salat.mp3" preload="auto"></audio>
-
-<script src="data.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<div id="app">
+  <main id="view"><p class="muted pad">جارٍ التحميل…</p></main>
+  <nav id="tabs" class="tabs" role="tablist" aria-label="الأقسام"></nav>
+</div>
+<script src="data.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
