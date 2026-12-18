@@ -6,6 +6,12 @@ name: build-apk
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish APK v1.2.0 as a public GitHub Release'
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -121,3 +127,19 @@ jobs:
             after-restart.png
             emulator-hierarchy.xml
           if-no-files-found: warn
+
+  release:
+    if: ${{ inputs.publish_release }}
+    needs: [build, offline-screenshot]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: adhkar-android
+      - name: Publish public APK release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v1.2.0 adhkar.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "أذكار 1.2.0" --notes "Android APK versionCode 3 / versionName 1.2.0."
