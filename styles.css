@@ -77,6 +77,16 @@ main{max-width:640px;margin:0 auto;padding:14px 14px 0}
 }
 .undo.show{visibility:visible}
 
+
+/* نوع التذكير */
+.seg{display:flex;gap:6px;background:var(--sand);border:1px solid var(--sand-line);border-radius:14px;padding:4px;margin:14px 0 4px}
+.seg-btn{
+  flex:1;font-family:inherit;font-size:15px;padding:9px 8px;border-radius:11px;border:0;
+  background:transparent;color:var(--ink-soft);cursor:pointer;
+}
+.seg-btn.active{background:var(--teal);color:#fff}
+.switch-row.spaced{margin-top:6px;padding-top:14px;border-top:1px solid var(--sand-line)}
+
 /* ---------- إعدادات التذكير ---------- */
 
 .reminder{padding-top:4px}
@@ -128,6 +138,7 @@ main{max-width:640px;margin:0 auto;padding:14px 14px 0}
 .foot{color:var(--muted);font-size:12px;line-height:1.9;text-align:center;margin:26px 4px 0}
 
 @media (prefers-color-scheme: dark){
+  .seg{background:#222b29;border-color:#2f3a37}
   :root{
     --ink:#eceae4; --ink-soft:#d6d3ca; --muted:#9aa39f;
     --bg:#121716; --sand:#1b2220; --sand-line:#2a3330;
