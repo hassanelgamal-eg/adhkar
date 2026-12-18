@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>أذكار</title>
+<meta name="description" content="أذكار الصباح والمساء والنوم وبعد الصلاة، من «حصن المسلم»، مع عدّاد وتقدّم محفوظ على جهازك.">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="أذكار">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>أذكار</h1>
+  <p class="sub">من «حصن المسلم» للقحطاني</p>
+</header>
+
+<nav class="tabs" id="tabs" role="tablist" aria-label="الأقسام"></nav>
+
+<main>
+  <div class="section-head">
+    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="prog">
+      <div class="prog-bar" id="progBar"></div>
+    </div>
+    <div class="meta">
+      <span id="progText">٠ من ٠</span>
+      <button id="resetBtn" class="reset" type="button">ابدأ من جديد</button>
+    </div>
+  </div>
+
+  <div id="cards" class="cards"></div>
+
+  <p class="foot">
+    النصوص منقولة بالنص من «حصن المسلم من أذكار الكتاب والسنة» — سعيد بن علي بن وهف القحطاني.<br>
+    التقدّم محفوظ على جهازك، والتطبيق يشتغل بدون إنترنت.
+  </p>
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
