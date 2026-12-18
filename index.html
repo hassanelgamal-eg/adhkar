@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="أذكار">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -46,21 +46,48 @@
       </div>
       <p class="hint">لما الوقت يجي والتطبيق مفتوح (أو في الخلفية قريب): تسمع الصوت ويطلع إشعار فيه نص الصلاة على النبي.</p>
 
-      <div id="remList" class="rem-list"></div>
+      <div class="seg" id="remMode" role="tablist" aria-label="نوع التذكير">
+        <button type="button" class="seg-btn active" data-mode="times" role="tab" aria-selected="true">أوقات محددة</button>
+        <button type="button" class="seg-btn" data-mode="interval" role="tab" aria-selected="false">كل مدة</button>
+      </div>
 
-      <div class="rem-add">
-        <input type="time" id="remTime" value="10:00" aria-label="الوقت">
-        <select id="remDays" aria-label="التكرار">
-          <option value="friday">كل جمعة</option>
-          <option value="daily">كل يوم</option>
-          <option value="0">الأحد</option>
-          <option value="1">الاتنين</option>
-          <option value="2">الثلاث</option>
-          <option value="3">الأربع</option>
-          <option value="4">الخميس</option>
-          <option value="6">السبت</option>
-        </select>
-        <button type="button" id="remAdd" class="btn-small">زوّد وقت</button>
+      <div id="timesBlock">
+        <div id="remList" class="rem-list"></div>
+        <div class="rem-add">
+          <input type="time" id="remTime" value="10:00" aria-label="الوقت">
+          <select id="remDays" aria-label="التكرار">
+            <option value="friday">كل جمعة</option>
+            <option value="daily">كل يوم</option>
+            <option value="0">الأحد</option>
+            <option value="1">الاتنين</option>
+            <option value="2">الثلاث</option>
+            <option value="3">الأربع</option>
+            <option value="4">الخميس</option>
+            <option value="6">السبت</option>
+          </select>
+          <button type="button" id="remAdd" class="btn-small">زوّد وقت</button>
+        </div>
+      </div>
+
+      <div id="intervalBlock" hidden>
+        <div class="switch-row spaced">
+          <span class="switch-label">شغّل التذكير المتكرر</span>
+          <label class="switch">
+            <input type="checkbox" id="intEnabled">
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="rem-add">
+          <select id="intMinutes" aria-label="المدة">
+            <option value="5">كل ٥ دقايق</option>
+            <option value="10" selected>كل ١٠ دقايق</option>
+            <option value="15">كل ١٥ دقيقة</option>
+            <option value="30">كل ٣٠ دقيقة</option>
+            <option value="60">كل ساعة</option>
+          </select>
+        </div>
+        <p class="hint status" id="intCountdown">—</p>
+        <p class="hint small">العدّ بيبدأ من لحظة التفعيل، وبيكمّل لو التطبيق فضل مفتوح.</p>
       </div>
 
       <div class="rem-actions">
@@ -81,7 +108,7 @@
 
 <audio id="remAudio" src="audio/salat.mp3" preload="auto"></audio>
 
-<script src="data.js?v=4"></script>
-<script src="app.js?v=5"></script>
+<script src="data.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
