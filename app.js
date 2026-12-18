@@ -266,6 +266,13 @@
   var intCountdown = document.getElementById('intCountdown');
   var audio = document.getElementById('remAudio');
 
+  var ALLOWED_MINUTES = [5, 10, 15, 30, 60];
+
+  function safeMinutes(v) {
+    var m = Number(v);
+    return ALLOWED_MINUTES.indexOf(m) >= 0 ? m : 10;
+  }
+
   var DAY_NAMES = { friday: 'كل جمعة', daily: 'كل يوم', '0': 'الأحد', '1': 'الاتنين', '2': 'الثلاث', '3': 'الأربع', '4': 'الخميس', '6': 'السبت' };
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -314,6 +321,7 @@
       remList.appendChild(empty);
     }
 
+    rem.interval.minutes = safeMinutes(rem.interval.minutes);
     intEnabled.checked = !!rem.interval.enabled;
     intMinutes.value = String(rem.interval.minutes);
     updateCountdown();
@@ -331,7 +339,7 @@
     var left = rem.interval.minutes * 60000 - (Date.now() - rem.interval.since);
     if (left <= 0) { intCountdown.textContent = 'جاهز…'; return; }
     var mins = Math.ceil(left / 60000);
-    intCountdown.textContent = mins <= 1 ? 'الباقي أقل من دقيقة' : 'الباقي ' + ar(mins) + ' دقايق';
+    intCountdown.textContent = mins <= 1 ? 'الباقي أقل من دقيقة' : 'الباقي ' + String(mins) + ' دقيقة';
   }
 
   function updateStatus() {
@@ -469,6 +477,7 @@
   remModeEl.addEventListener('click', function (e) {
     var btn = e.target.closest('.seg-btn');
     if (!btn) return;
+    rem.interval.minutes = safeMinutes(rem.interval.minutes);
     rem.mode = btn.dataset.mode === 'interval' ? 'interval' : 'times';
     if (rem.mode === 'interval' && rem.interval.enabled && !rem.interval.since) {
       rem.interval.since = Date.now();
@@ -485,7 +494,7 @@
   });
 
   intMinutes.addEventListener('change', function () {
-    rem.interval.minutes = Number(intMinutes.value) || 10;
+    rem.interval.minutes = safeMinutes(intMinutes.value);
     if (rem.interval.enabled) rem.interval.since = Date.now();
     saveRem();
     updateCountdown();
