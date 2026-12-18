@@ -147,7 +147,12 @@ def main():
     shell('svc', 'wifi', 'disable')
     shell('svc', 'data', 'disable')
     assert shell('settings', 'get', 'global', 'airplane_mode_on') == '1'
-    assert 'Active default network: none' in shell('dumpsys', 'connectivity')
+    def offline():
+        state = shell('dumpsys', 'connectivity')
+        line = next((x.strip() for x in state.splitlines() if 'Active default network:' in x), '')
+        Path('emulator-network.txt').write_text(line + '\n' + shell('ip', 'route', 'show', 'table', 'all'))
+        return line.lower().split(':')[-1].strip() in ('none', 'null', '-1')
+    wait_for(offline, 24, 'Android did not disconnect its default network after enabling airplane mode')
     start()
     ui(TAB_NAMES[0]); ui('التالي'); shot('adhkar-section')
     for name in TAB_NAMES:
