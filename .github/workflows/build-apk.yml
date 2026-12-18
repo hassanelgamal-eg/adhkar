@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_release:
-        description: 'Publish APK v1.2.0 as a public GitHub Release'
+        description: 'Publish APK v1.3.0 as a public GitHub Release'
         required: false
         type: boolean
         default: false
@@ -88,44 +88,23 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Install in airplane mode and screenshot
+      - name: Test offline, state, audio and an alarm after closing the app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 30
-          target: default
+          api-level: 34
+          target: google_apis
           arch: x86_64
           disable-animations: true
-          script: |
-            adb install -r adhkar.apk
-            adb shell cmd connectivity airplane-mode enable || adb shell settings put global airplane_mode_on 1
-            adb shell svc wifi disable || true
-            adb shell svc data disable || true
-            echo "airplane_mode_on=$(adb shell settings get global airplane_mode_on)"
-            adb shell am start -W -n io.github.hassanelgamal_eg.twa/.MainActivity
-            sleep 10
-            adb exec-out screencap -p > offline-airplane.png
-            python3 emulator-smoke.py
-            ls -l offline-airplane.png emulator-hierarchy.xml
-            echo "net: $(adb shell dumpsys connectivity | grep -m1 'Active default network')"
-            # فحص حفظ التقدّم: نضغط العدّاد، نقفل التطبيق، نفتحه تاني، ونصوّر
-            adb shell input tap 160 605
-            sleep 2
-            adb exec-out screencap -p > counter-tapped.png
-            adb shell am force-stop io.github.hassanelgamal_eg.twa
-            sleep 1
-            adb shell am start -W -n io.github.hassanelgamal_eg.twa/.MainActivity
-            sleep 8
-            adb exec-out screencap -p > after-restart.png
-            ls -l *.png
+          script: python3 emulator-smoke.py
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: offline-screenshot
           path: |
-            offline-airplane.png
-            counter-tapped.png
-            after-restart.png
-            emulator-hierarchy.xml
+            adhkar-*.png
+            emulator-*.xml
+            emulator-*.txt
           if-no-files-found: warn
 
   release:
@@ -142,4 +121,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create v1.2.0 adhkar.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "أذكار 1.2.0" --notes "Android APK versionCode 3 / versionName 1.2.0."
+          gh release create v1.3.0 adhkar.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "أذكار 1.3.0" --notes "Android APK versionCode 4 / versionName 1.3.0."
