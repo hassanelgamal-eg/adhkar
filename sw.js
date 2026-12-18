@@ -1,10 +1,10 @@
-const CACHE = 'adhkar-v8';
+const CACHE = 'adhkar-v9';
 const ASSETS = [
   './',
   'index.html',
-  'styles.css?v=5',
-  'app.js?v=5',
-  'data.js?v=4',
+  'styles.css?v=6',
+  'app.js?v=6',
+  'data.js?v=6',
   'manifest.json',
   'audio/salat.mp3',
   'icons/icon-192.png',
