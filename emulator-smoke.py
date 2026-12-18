@@ -125,7 +125,9 @@ def interval_alarm():
 
 def notification():
     dump = shell('dumpsys', 'notification', '--noredact')
-    return dump if f'pkg={PKG}' in dump and BODY in dump else ''
+    active = dump.split('Notification List:', 1)[-1].split('Snoozed notifications:', 1)[0]
+    records = re.split(r'(?=NotificationRecord\()', active)
+    return dump if any(f'pkg={PKG}' in rec[:330] and BODY in rec for rec in records) else ''
 
 
 def crash_log():
@@ -179,12 +181,14 @@ def main():
                for line in audio.splitlines()), 'No playback start for app UID in AudioService'
     record('PASS preview audio started on AudioService')
 
-    tap('عدد الدقائق')
+    field = next(n for n in hierarchy().iter('node') if n.get('class') == 'android.widget.EditText'
+                 and 'عدد الدقائق' in text(n))
+    tap_node(field)
     shell('input', 'keyevent', 'KEYCODE_MOVE_END', 'KEYCODE_DEL', 'KEYCODE_DEL', 'KEYCODE_DEL', 'KEYCODE_DEL')
     shell('input', 'text', '2')
     shell('input', 'keyevent', 'ENTER')
-    shell('input', 'keyevent', 'BACK')
-    wait_for(lambda: any(n.get('class') == 'android.widget.EditText' and text(n) == '2'
+    tap('تذكير متكرر')
+    wait_for(lambda: any(n.get('class') == 'android.widget.EditText' and text(n).split(',')[0].strip() == '2'
                          for n in hierarchy().iter('node')), 15, 'Could not enter a two-minute interval')
     tap('تفعيل التذكير المتكرر')
     wait_for(interval_alarm, 12, 'AlarmManager did not register the interval')
