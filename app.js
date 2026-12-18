@@ -1,552 +1,540 @@
+/* app.js - ES5, offline, no dependencies.
+   If data.js uses another global name, add it to DATA_NAMES.
+   Native contract (window.AdhkarNative):
+     setFixedReminders('[{"hour":5,"minute":30}]')  enabled fixed times only
+     setIntervalReminder(minutes)                   0 = off
+     cancelReminders()
+     requestNotificationPermission()
+   Re-syncs on load and on every change; native should treat an identical re-sync as a no-op. */
 (function () {
   'use strict';
 
-  var STORE = 'adhkar-v1';
-  var REM = 'adhkar-reminders-v1';
-  var DIGITS = '٠١٢٣٤٥٦٧٨٩';
-  var SALAT_TEXT = 'اللهم صل على محمد عدد ما ذكره الذاكرون وغفل عن ذكره الغافلون';
+  var KEY_STATE = 'adhkar_state_v2';
+  var KEY_REM = 'adhkar_rem_v2';
+  var AUDIO_SRC = 'audio/salat.mp3';
+  var DATA_NAMES = ['ADHKAR', 'adhkar', 'ADHKAR_DATA', 'adhkarData', 'AZKAR', 'azkar', 'DATA', 'data', 'SECTIONS', 'sections'];
+  var SECTION_TITLES = {
+    morning: 'الصباح', evening: 'المساء', sleep: 'النوم', night: 'النوم',
+    after_prayer: 'بعد الصلاة', afterPrayer: 'بعد الصلاة', prayer: 'بعد الصلاة'
+  };
 
-  function ar(n) {
-    return String(n).replace(/\d/g, function (d) { return DIGITS[+d]; });
-  }
+  var TAB_SHORT = { morning: 'الصباح', evening: 'المساء', sleep: 'النوم', after: 'بعد الصلاة' };
 
-  /* ---------- أذكار ---------- */
+  var view = null;
+  var DATA = [];
+  var state = { p: {}, c: {}, t: 0 };
+  var rem = { fixed: [], iv: { on: false, min: 60, anchor: 0 } };
+  var armed = -1, armTimer = null;
+  var skippedWeekly = false;
+  var audio = null;
+  var lastCycle = 0, lastFixed = '';
 
-  var state = { counts: {} };
-  try {
-    var saved = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (saved && saved.counts && typeof saved.counts === 'object') state = saved;
-  } catch (e) { /* ignore corrupt storage */ }
-
-  function save() {
-    try { localStorage.setItem(STORE, JSON.stringify(state)); } catch (e) { /* storage full or blocked */ }
-  }
-
-  function section(id) {
-    for (var i = 0; i < SECTIONS.length; i++) if (SECTIONS[i].id === id) return SECTIONS[i];
-    return SECTIONS[0];
-  }
-
-  function countsFor(sec) {
-    var arr = state.counts[sec.id];
-    if (!Array.isArray(arr) || arr.length !== sec.items.length) {
-      arr = sec.items.map(function (it, i) {
-        var old = Array.isArray(arr) ? arr[i] : 0;
-        return typeof old === 'number' && old >= 0 ? Math.min(old, it.c) : 0;
-      });
-      state.counts[sec.id] = arr;
-    }
-    return arr;
-  }
-
-  function doneCount(sec, arr) {
-    var n = 0;
-    for (var i = 0; i < sec.items.length; i++) if (arr[i] >= sec.items[i].c) n++;
+  /* ---------- helpers ---------- */
+  function $(id) { return document.getElementById(id); }
+  function isArr(a) { return Object.prototype.toString.call(a) === '[object Array]'; }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
     return n;
   }
-
-  var params = new URLSearchParams(location.search);
-  var current = params.get('s') === 'reminder' ? 'reminder' : section(params.get('s') || SECTIONS[0].id).id;
-
-  var tabsEl = document.getElementById('tabs');
-  var cardsEl = document.getElementById('cards');
-  var progBar = document.getElementById('progBar');
-  var progEl = document.getElementById('prog');
-  var progText = document.getElementById('progText');
-  var resetBtn = document.getElementById('resetBtn');
-  var sectionHead = document.getElementById('sectionHead');
-  var reminderPanel = document.getElementById('reminderPanel');
-
-  var TABS = SECTIONS.map(function (s) { return { id: s.id, name: s.name }; })
-    .concat([{ id: 'reminder', name: 'التذكير' }]);
-
-  function buildTabs() {
-    tabsEl.innerHTML = '';
-    TABS.forEach(function (t) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'tab';
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', t.id === current ? 'true' : 'false');
-      b.dataset.id = t.id;
-      if (t.id === 'reminder') {
-        b.innerHTML = t.name;
-      } else {
-        var sec = section(t.id);
-        var done = doneCount(sec, countsFor(sec)) === sec.items.length;
-        b.classList.toggle('all-done', done);
-        b.innerHTML = '<span class="tick" aria-hidden="true">✓</span>' + t.name;
-      }
-      tabsEl.appendChild(b);
-    });
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function ar(n) {
+    return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.charAt(+d); });
+  }
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function parse(s, fb) {
+    try { var v = JSON.parse(s); return v === null || v === undefined ? fb : v; } catch (e) { return fb; }
+  }
+  function vib() { try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {} }
+  function mkBtn(label, cls, enabled, fn) {
+    var b = el('button', cls, label);
+    b.type = 'button';
+    if (!enabled) { b.disabled = true; } else { b.addEventListener('click', fn); }
+    return b;
+  }
+  function mkSwitch(on, fn, label) {
+    var b = el('button', 'sw');
+    b.type = 'button';
+    b.setAttribute('role', 'switch');
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+    b.setAttribute('aria-label', label);
+    b.appendChild(el('span', 'track'));
+    b.addEventListener('click', fn);
+    return b;
   }
 
-  function buildCards() {
-    var sec = section(current);
-    var arr = countsFor(sec);
-    cardsEl.innerHTML = '';
-    sec.items.forEach(function (it, i) {
-      var count = arr[i];
-      var done = count >= it.c;
-
-      var card = document.createElement('article');
-      card.className = 'card' + (done ? ' done' : '');
-      card.dataset.i = String(i);
-
-      var p = document.createElement('p');
-      p.className = 'dhikr';
-      p.dir = 'rtl';
-      p.textContent = it.t;
-
-      var row = document.createElement('div');
-      row.className = 'row';
-
-      var tap = document.createElement('button');
-      tap.type = 'button';
-      tap.className = 'tap' + (done ? ' done' : '');
-      tap.dataset.i = String(i);
-      tap.textContent = done ? 'تم ✓' : ar(count) + ' من ' + ar(it.c);
-      tap.setAttribute('aria-label', done ? 'تم' : 'اذكر — ' + ar(count) + ' من ' + ar(it.c));
-
-      var undo = document.createElement('button');
-      undo.type = 'button';
-      undo.className = 'undo' + (count > 0 ? ' show' : '');
-      undo.dataset.i = String(i);
-      undo.textContent = 'تراجع';
-
-      row.appendChild(tap);
-      row.appendChild(undo);
-      card.appendChild(p);
-      card.appendChild(row);
-      cardsEl.appendChild(card);
-    });
-    updateProgress();
-  }
-
-  function updateProgress() {
-    var sec = section(current);
-    var arr = countsFor(sec);
-    var done = doneCount(sec, arr);
-    var total = sec.items.length;
-    var pct = total ? Math.round((done / total) * 100) : 0;
-    progBar.style.width = pct + '%';
-    progEl.setAttribute('aria-valuenow', String(pct));
-    progText.textContent = ar(done) + ' من ' + ar(total);
-    var tab = tabsEl.querySelector('.tab[data-id="' + sec.id + '"]');
-    if (tab) {
-      tab.classList.toggle('all-done', done === total);
-      tab.setAttribute('aria-selected', 'true');
-    }
-  }
-
-  function refreshCard(i) {
-    var sec = section(current);
-    var arr = countsFor(sec);
-    var it = sec.items[i];
-    var card = cardsEl.querySelector('.card[data-i="' + i + '"]');
-    if (!card) return;
-    var done = arr[i] >= it.c;
-    card.classList.toggle('done', done);
-    var tap = card.querySelector('.tap');
-    tap.classList.toggle('done', done);
-    tap.textContent = done ? 'تم ✓' : ar(arr[i]) + ' من ' + ar(it.c);
-    tap.setAttribute('aria-label', done ? 'تم' : 'اذكر — ' + ar(arr[i]) + ' من ' + ar(it.c));
-    card.querySelector('.undo').classList.toggle('show', arr[i] > 0);
-    updateProgress();
-  }
-
-  cardsEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('button');
-    if (!btn || !cardsEl.contains(btn)) return;
-    var i = Number(btn.dataset.i);
-    var sec = section(current);
-    var arr = countsFor(sec);
-    if (btn.classList.contains('tap')) {
-      if (arr[i] >= sec.items[i].c) return;
-      arr[i] = arr[i] + 1;
-    } else if (btn.classList.contains('undo')) {
-      if (arr[i] <= 0) return;
-      arr[i] = arr[i] - 1;
-    } else {
-      return;
-    }
-    save();
-    refreshCard(i);
-  });
-
-  function showTab(id) {
-    current = id;
-    Array.prototype.forEach.call(tabsEl.querySelectorAll('.tab'), function (t) {
-      t.setAttribute('aria-selected', t.dataset.id === id ? 'true' : 'false');
-    });
-    var isReminder = id === 'reminder';
-    cardsEl.hidden = isReminder;
-    sectionHead.hidden = isReminder;
-    reminderPanel.hidden = !isReminder;
-    if (isReminder) renderReminders(); else buildCards();
-    try { history.replaceState(null, '', '?s=' + encodeURIComponent(id)); } catch (err) {}
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  tabsEl.addEventListener('click', function (e) {
-    var tab = e.target.closest('.tab');
-    if (!tab) return;
-    showTab(tab.dataset.id);
-  });
-
-  var resetTimer = null;
-  resetBtn.addEventListener('click', function () {
-    if (!resetBtn.classList.contains('confirm')) {
-      resetBtn.classList.add('confirm');
-      resetBtn.textContent = 'متأكد؟ اضغط تاني';
-      clearTimeout(resetTimer);
-      resetTimer = setTimeout(function () {
-        resetBtn.classList.remove('confirm');
-        resetBtn.textContent = 'ابدأ من جديد';
-      }, 6000);
-      return;
-    }
-    clearTimeout(resetTimer);
-    resetBtn.classList.remove('confirm');
-    resetBtn.textContent = 'ابدأ من جديد';
-    var sec = section(current);
-    state.counts[sec.id] = sec.items.map(function () { return 0; });
-    save();
-    buildCards();
-  });
-
-  /* ---------- تذكير الصلاة على النبي ---------- */
-
-  var rem = {
-    enabled: false,
-    mode: 'times',
-    items: [{ id: 'r1', time: '10:00', days: 'friday' }],
-    fired: {},
-    interval: { minutes: 10, enabled: false, since: null }
-  };
-  try {
-    var r = JSON.parse(localStorage.getItem(REM) || 'null');
-    if (r && typeof r === 'object') {
-      rem.enabled = !!r.enabled;
-      rem.mode = r.mode === 'interval' ? 'interval' : 'times';
-      rem.items = Array.isArray(r.items) ? r.items : rem.items;
-      rem.fired = r.fired || {};
-      if (r.interval && typeof r.interval === 'object') {
-        rem.interval = {
-          minutes: Number(r.interval.minutes) || 10,
-          enabled: !!r.interval.enabled,
-          since: r.interval.since || null
-        };
-      }
-    }
-  } catch (e) { /* ignore */ }
-
-  function saveRem() {
-    try { localStorage.setItem(REM, JSON.stringify(rem)); } catch (e) { /* ignore */ }
-    syncRemToWorker();
-  }
-
-  var remEnabled = document.getElementById('remEnabled');
-  var remModeEl = document.getElementById('remMode');
-  var timesBlock = document.getElementById('timesBlock');
-  var intervalBlock = document.getElementById('intervalBlock');
-  var remList = document.getElementById('remList');
-  var remTime = document.getElementById('remTime');
-  var remDays = document.getElementById('remDays');
-  var remAdd = document.getElementById('remAdd');
-  var remTest = document.getElementById('remTest');
-  var remPerm = document.getElementById('remPerm');
-  var remStatus = document.getElementById('remStatus');
-  var intEnabled = document.getElementById('intEnabled');
-  var intMinutes = document.getElementById('intMinutes');
-  var intCountdown = document.getElementById('intCountdown');
-  var audio = document.getElementById('remAudio');
-
-  var ALLOWED_MINUTES = [5, 10, 15, 30, 60];
-
-  function safeMinutes(v) {
-    var m = Number(v);
-    return ALLOWED_MINUTES.indexOf(m) >= 0 ? m : 10;
-  }
-
-  var DAY_NAMES = { friday: 'كل جمعة', daily: 'كل يوم', '0': 'الأحد', '1': 'الاتنين', '2': 'الثلاث', '3': 'الأربع', '4': 'الخميس', '6': 'السبت' };
-
-  function pad(n) { return (n < 10 ? '0' : '') + n; }
-
-  function todayKey() {
-    var d = new Date();
-    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-  }
-
-  function dayMatches(item, day) {
-    if (item.days === 'daily') return true;
-    if (item.days === 'friday') return day === 5;
-    return String(day) === String(item.days);
-  }
-
-  function renderReminders() {
-    remEnabled.checked = !!rem.enabled;
-
-    Array.prototype.forEach.call(remModeEl.querySelectorAll('.seg-btn'), function (b) {
-      var on = b.dataset.mode === rem.mode;
-      b.classList.toggle('active', on);
-      b.setAttribute('aria-selected', on ? 'true' : 'false');
-    });
-    timesBlock.hidden = rem.mode !== 'times';
-    intervalBlock.hidden = rem.mode !== 'interval';
-
-    remList.innerHTML = '';
-    rem.items.forEach(function (it) {
-      var row = document.createElement('div');
-      row.className = 'rem-item';
-      var label = document.createElement('span');
-      label.textContent = it.time + ' — ' + (DAY_NAMES[it.days] || 'كل يوم');
-      var del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'rem-del';
-      del.textContent = 'حذف';
-      del.dataset.id = it.id;
-      row.appendChild(label);
-      row.appendChild(del);
-      remList.appendChild(row);
-    });
-    if (!rem.items.length) {
-      var empty = document.createElement('p');
-      empty.className = 'hint';
-      empty.textContent = 'مفيش أوقات. زوّد وقت من تحت.';
-      remList.appendChild(empty);
-    }
-
-    rem.interval.minutes = safeMinutes(rem.interval.minutes);
-    intEnabled.checked = !!rem.interval.enabled;
-    intMinutes.value = String(rem.interval.minutes);
-    updateCountdown();
-    updateStatus();
-  }
-
-  function updateCountdown() {
-    if (!intCountdown) return;
-    if (rem.mode !== 'interval') { intCountdown.textContent = ''; return; }
-    if (!rem.enabled) { intCountdown.textContent = 'التذكير مقفول — فعّله من فوق.'; return; }
-    if (!rem.interval.enabled || !rem.interval.since) {
-      intCountdown.textContent = 'التذكير المتكرر مقفول.';
-      return;
-    }
-    var left = rem.interval.minutes * 60000 - (Date.now() - rem.interval.since);
-    if (left <= 0) { intCountdown.textContent = 'جاهز…'; return; }
-    var mins = Math.ceil(left / 60000);
-    intCountdown.textContent = mins <= 1 ? 'الباقي أقل من دقيقة' : 'الباقي ' + String(mins) + ' دقيقة';
-  }
-
-  function updateStatus() {
-    var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
-    var txt;
-    if (perm === 'granted') txt = 'الإشعارات: مسموح ✓';
-    else if (perm === 'denied') txt = 'الإشعارات: مرفوضة من إعدادات المتصفح — لازم تسمحها من إعدادات الموقع.';
-    else if (perm === 'unsupported') txt = 'المتصفح ده مش بيدعم الإشعارات.';
-    else txt = 'الإشعارات: لسه مسموحش — اضغط «فعّل الإشعارات».';
-    remStatus.textContent = txt;
-  }
-
-  function syncRemToWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.ready.then(function (reg) {
-      if (reg.active) reg.active.postMessage({ type: 'reminder-config', config: rem });
-      if (reg.periodicSync && reg.periodicSync.register) {
-        reg.periodicSync.register('adhkar-reminder', { minInterval: 15 * 60 * 1000 }).catch(function () {});
-      }
-    }).catch(function () {});
-  }
-
-  var audioUnlocked = false;
-  function unlockAudio(event) {
-    if (audioUnlocked) return;
-    audioUnlocked = true;
-    if (event && event.target && event.target.closest && event.target.closest('#remTest')) return;
+  /* ---------- audio ---------- */
+  function playSound() {
     try {
-      audio.muted = true;
+      if (!audio) { audio = new Audio(AUDIO_SRC); }
+      try { audio.currentTime = 0; } catch (e) {}
       var p = audio.play();
-      if (p && p.then) p.then(function () { audio.pause(); audio.currentTime = 0; audio.muted = false; }).catch(function () { audio.muted = false; });
-      else { audio.pause(); audio.currentTime = 0; audio.muted = false; }
-    } catch (e) { /* ignore */ }
+      if (p && typeof p['catch'] === 'function') { p['catch'](function () {}); }
+    } catch (e) {}
   }
-  document.addEventListener('pointerdown', unlockAudio, { once: true });
 
-  function playSalat() {
-    audio.muted = false;
-    try { audio.currentTime = 0; } catch (e) { /* ignore */ }
-    var p = audio.play();
-    if (p && p.catch) {
-      p.catch(function () {
-        try {
-          var Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return;
-          var ctx = new Ctx();
-          fetch('audio/salat.mp3').then(function (res) { return res.arrayBuffer(); }).then(function (buf) {
-            return ctx.decodeAudioData(buf);
-          }).then(function (decoded) {
-            var src = ctx.createBufferSource();
-            src.buffer = decoded;
-            src.connect(ctx.destination);
-            src.start(0);
-          }).catch(function () {});
-        } catch (e) { /* ignore */ }
-      });
+  /* ---------- data ---------- */
+  function findRaw() {
+    var i, v;
+    for (i = 0; i < DATA_NAMES.length; i++) {
+      try {
+        v = (new Function('return typeof ' + DATA_NAMES[i] + '!=="undefined"?' + DATA_NAMES[i] + ':undefined'))();
+      } catch (e) { v = undefined; }
+      if (v && typeof v === 'object') { return v; }
     }
+    return null;
   }
-
-  function notifySalat() {
-    var title = 'صلّ على النبي ﷺ';
-    var opts = {
-      body: SALAT_TEXT,
-      icon: 'icons/icon-192.png',
-      badge: 'icons/icon-192.png',
-      tag: 'adhkar-salat',
-      renotify: true,
-      dir: 'rtl',
-      lang: 'ar'
+  function toItems(s) {
+    var keys = ['items', 'adhkar', 'azkar', 'list', 'data', 'dhikr'], i;
+    if (isArr(s)) { return s; }
+    if (!s || typeof s !== 'object') { return []; }
+    for (i = 0; i < keys.length; i++) { if (isArr(s[keys[i]])) { return s[keys[i]]; } }
+    return [];
+  }
+  function normItem(it) {
+    if (typeof it === 'string') { return { text: it, count: 1, ref: '' }; }
+    if (!it || typeof it !== 'object') { return null; }
+    var text = it.text || it.t || it.zekr || it.dhikr || it.content || it.arabic || '';
+    var c = parseInt(it.repeat || it.c || it.count || it.times || it.repeats || it.n || 1, 10);
+    return {
+      text: String(text),
+      count: c > 0 ? c : 1,
+      ref: String(it.reference || it.ref || it.source || it.fadl || '')
     };
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.ready.then(function (reg) {
-        if (reg.showNotification) reg.showNotification(title, opts);
-        else new Notification(title, opts);
-      }).catch(function () { try { new Notification(title, opts); } catch (e) {} });
-    } else {
-      try { new Notification(title, opts); } catch (e) { /* ignore */ }
-    }
   }
-
-  function fireReminder() {
-    playSalat();
-    notifySalat();
-  }
-
-  var lastMinute = '';
-  function checkDue() {
-    if (!rem.enabled) return;
-    var now = new Date();
-
-    if (rem.mode === 'times') {
-      var hhmm = pad(now.getHours()) + ':' + pad(now.getMinutes());
-      var stamp = todayKey() + ' ' + hhmm;
-      if (stamp === lastMinute) return;
-      lastMinute = stamp;
-      rem.items.forEach(function (it) {
-        if (!dayMatches(it, now.getDay())) return;
-        if (it.time !== hhmm) return;
-        if (rem.fired[it.id + '@' + todayKey()]) return;
-        rem.fired[it.id + '@' + todayKey()] = true;
-        saveRem();
-        fireReminder();
-      });
-      return;
-    }
-
-    if (rem.mode === 'interval' && rem.interval.enabled && rem.interval.since) {
-      var span = rem.interval.minutes * 60000;
-      var elapsed = Date.now() - rem.interval.since;
-      if (elapsed >= span) {
-        if (elapsed >= span * 2) {
-          rem.interval.since = Date.now();
-        } else {
-          rem.interval.since = Date.now();
-          fireReminder();
-        }
-        saveRem();
+  function normalize(raw) {
+    var out = [], key, i;
+    function add(s, k) {
+      var items = toItems(s), list = [], j, n, title;
+      for (j = 0; j < items.length; j++) {
+        n = normItem(items[j]);
+        if (n && n.text) { list.push(n); }
       }
+      if (!list.length) { return; }
+      title = (s && !isArr(s) && (s.title || s.name || s.label || s.ar)) || SECTION_TITLES[k] || k || ('قسم ' + ar(out.length + 1));
+      out.push({ id: (s && s.id) || k, title: String(title), items: list });
     }
+    if (!raw) { return out; }
+    if (!isArr(raw) && isArr(raw.sections)) { raw = raw.sections; }
+    if (isArr(raw)) {
+      for (i = 0; i < raw.length; i++) { add(raw[i], null); }
+    } else {
+      for (key in raw) { if (Object.prototype.hasOwnProperty.call(raw, key)) { add(raw[key], key); } }
+    }
+    return out;
   }
 
-  remEnabled.addEventListener('change', function () {
-    rem.enabled = remEnabled.checked;
-    if (rem.enabled && rem.mode === 'interval' && rem.interval.enabled && !rem.interval.since) {
-      rem.interval.since = Date.now();
+  /* ---------- progress state ---------- */
+  function loadState() {
+    var s = parse(lsGet(KEY_STATE), null);
+    if (s && typeof s === 'object') {
+      state.p = (s.p && typeof s.p === 'object') ? s.p : {};
+      state.c = (s.c && typeof s.c === 'object') ? s.c : {};
+      state.t = parseInt(s.t, 10) || 0;
+    } else {
+      var old = parse(lsGet('adhkar-v1'), null), i, j, counts;
+      if (!old || !old.counts) return;
+      for (i = 0; i < DATA.length; i++) {
+        counts = old.counts[DATA[i].id];
+        if (!isArr(counts)) continue;
+        state.p[i] = {};
+        for (j = 0; j < DATA[i].items.length; j++) {
+          if (counts[j] > 0) state.p[i][j] = Math.min(Math.floor(counts[j]), DATA[i].items[j].count);
+        }
+      }
+      saveState();
     }
-    saveRem();
-    if (rem.enabled && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().then(function () { updateStatus(); }).catch(function () {});
-    }
-    updateStatus();
-    updateCountdown();
-  });
-
-  remModeEl.addEventListener('click', function (e) {
-    var btn = e.target.closest('.seg-btn');
-    if (!btn) return;
-    rem.interval.minutes = safeMinutes(rem.interval.minutes);
-    rem.mode = btn.dataset.mode === 'interval' ? 'interval' : 'times';
-    if (rem.mode === 'interval' && rem.interval.enabled && !rem.interval.since) {
-      rem.interval.since = Date.now();
-    }
-    saveRem();
-    renderReminders();
-  });
-
-  intEnabled.addEventListener('change', function () {
-    rem.interval.enabled = intEnabled.checked;
-    rem.interval.since = intEnabled.checked ? Date.now() : null;
-    saveRem();
-    updateCountdown();
-  });
-
-  intMinutes.addEventListener('change', function () {
-    rem.interval.minutes = safeMinutes(intMinutes.value);
-    if (rem.interval.enabled) rem.interval.since = Date.now();
-    saveRem();
-    updateCountdown();
-  });
-
-  remAdd.addEventListener('click', function () {
-    var t = remTime.value || '10:00';
-    var d = remDays.value;
-    if (rem.items.some(function (x) { return x.time === t && x.days === d; })) return;
-    rem.items.push({ id: 'r' + Date.now(), time: t, days: d });
-    rem.items.sort(function (a, b) { return a.time < b.time ? -1 : 1; });
-    saveRem();
-    renderReminders();
-  });
-
-  remList.addEventListener('click', function (e) {
-    var btn = e.target.closest('.rem-del');
-    if (!btn) return;
-    rem.items = rem.items.filter(function (x) { return x.id !== btn.dataset.id; });
-    saveRem();
-    renderReminders();
-  });
-
-  remTest.addEventListener('click', function () {
-    playSalat();
-    if ('Notification' in window && Notification.permission === 'granted') notifySalat();
-  });
-
-  remPerm.addEventListener('click', function () {
-    if (!('Notification' in window)) { updateStatus(); return; }
-    Notification.requestPermission().then(function () { updateStatus(); syncRemToWorker(); }).catch(function () {});
-  });
-
-  /* ---------- تشغيل ---------- */
-
-  buildTabs();
-  if (current === 'reminder') {
-    cardsEl.hidden = true;
-    sectionHead.hidden = true;
-    reminderPanel.hidden = false;
-    renderReminders();
-  } else {
-    reminderPanel.hidden = true;
-    buildCards();
   }
-  syncRemToWorker();
-  setInterval(checkDue, 15000);
-  setInterval(function () {
-    if (current === 'reminder' && !reminderPanel.hidden) updateCountdown();
-  }, 1000);
-  checkDue();
+  function saveState() { lsSet(KEY_STATE, JSON.stringify(state)); }
+  function getCount(si, ii) {
+    var s = state.p[si], v = s ? s[ii] : 0;
+    return v > 0 ? v : 0;
+  }
+  function setCount(si, ii, v) {
+    if (!state.p[si]) { state.p[si] = {}; }
+    state.p[si][ii] = v;
+    saveState();
+  }
+  function doneCount(si) {
+    var items = DATA[si].items, n = 0, i;
+    for (i = 0; i < items.length; i++) { if (getCount(si, i) >= items[i].count) { n++; } }
+    return n;
+  }
+  function curIdx(si) {
+    var items = DATA[si].items, c = state.c[si], i;
+    if (typeof c === 'number' && c >= 0 && c < items.length) { return c; }
+    for (i = 0; i < items.length; i++) { if (getCount(si, i) < items[i].count) { return i; } }
+    return 0;
+  }
+  function go(si, i) { state.c[si] = i; saveState(); renderSection(si, false); }
 
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').then(syncRemToWorker).catch(function () { /* offline mode unavailable */ });
+  /* ---------- section screen ---------- */
+  function renderSection(si, keep) {
+    var sec = DATA[si], items = sec.items, total = items.length;
+    var cur = curIdx(si), it = items[cur];
+    var cnt = Math.min(getCount(si, cur), it.count);
+    var isDone = cnt >= it.count;
+    var done = doneCount(si);
+    var prevScroll = view.querySelector('.scroll');
+    var top = prevScroll ? prevScroll.scrollTop : 0;
+
+    view.innerHTML = '';
+    var sc = el('div', 'scroll');
+    sc.appendChild(el('h1', 'h1', sec.title));
+
+    var prog = el('div', 'prog');
+    prog.appendChild(el('span', '', ar(done) + ' من ' + ar(total)));
+    if (done >= total) { prog.appendChild(el('span', 'ok', 'اكتمل القسم')); }
+    sc.appendChild(prog);
+
+    var bar = el('div', 'bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(total));
+    bar.setAttribute('aria-valuenow', String(done));
+    var fill = el('div', 'fill');
+    fill.style.width = Math.round(done * 100 / total) + '%';
+    bar.appendChild(fill);
+    sc.appendChild(bar);
+
+    var card = el('section', 'card');
+    card.appendChild(el('div', 'pos', 'الذكر ' + ar(cur + 1) + ' من ' + ar(total)));
+    card.appendChild(el('p', 'dhikr' + (it.text.length > 180 ? ' long' : ''), it.text));
+    if (it.ref) { card.appendChild(el('p', 'ref', it.ref)); }
+    sc.appendChild(card);
+
+    var rst = el('button', 'link' + (armed === si ? ' warn' : ''),
+      armed === si ? 'اضغط مرة أخرى لتأكيد الإعادة' : 'إعادة ضبط هذا القسم');
+    rst.type = 'button';
+    rst.addEventListener('click', function () {
+      clearTimeout(armTimer);
+      if (armed === si) {
+        armed = -1;
+        state.p[si] = {};
+        state.c[si] = 0;
+        saveState();
+        renderSection(si, false);
+        return;
+      }
+      armed = si;
+      armTimer = setTimeout(function () {
+        armed = -1;
+        if (state.t === si) { render(true); }
+      }, 4000);
+      renderSection(si, true);
+    });
+    sc.appendChild(rst);
+    view.appendChild(sc);
+
+    var dock = el('div', 'dock');
+    var btn = el('button', 'count' + (isDone ? ' is-done' : ''));
+    btn.type = 'button';
+    var countLine = el('span', 'count-line');
+    countLine.appendChild(el('span', 'count-main', isDone ? 'تم' : ar(cnt)));
+    var sub = isDone ? (it.count > 1 ? ar(it.count) + ' من ' + ar(it.count) : '') : 'من ' + ar(it.count);
+    if (sub) {
+      countLine.appendChild(document.createTextNode(' '));
+      countLine.appendChild(el('span', 'count-sub', sub));
+    }
+    btn.appendChild(countLine);
+    btn.addEventListener('click', function () {
+      if (isDone) { return; }
+      vib();
+      setCount(si, cur, cnt + 1);
+      renderSection(si, true);
+    });
+    dock.appendChild(btn);
+
+    var nav = el('div', 'nav');
+    nav.appendChild(mkBtn('السابق', 'btn', cur > 0, function () { go(si, cur - 1); }));
+    nav.appendChild(mkBtn('تراجع', 'btn', cnt > 0, function () { setCount(si, cur, cnt - 1); renderSection(si, true); }));
+    nav.appendChild(mkBtn('التالي', 'btn' + (isDone && cur < total - 1 ? ' primary' : ''), cur < total - 1, function () { go(si, cur + 1); }));
+    dock.appendChild(nav);
+    view.appendChild(dock);
+
+    if (keep) { sc.scrollTop = top; }
+  }
+
+  /* ---------- native bridge ---------- */
+  function bridge() { try { return window.AdhkarNative || null; } catch (e) { return null; } }
+  function nat(fn) {
+    var b = bridge();
+    if (!b) { return false; }
+    try { fn(b); return true; } catch (e) { return false; }
+  }
+  function syncNative() {
+    nat(function (b) {
+      var list = [], i, p, mins = rem.iv.on ? rem.iv.min : 0;
+      for (i = 0; i < rem.fixed.length; i++) {
+        if (rem.fixed[i].on) {
+          p = rem.fixed[i].t.split(':');
+          list.push({ hour: +p[0], minute: +p[1] });
+        }
+      }
+      if (!list.length && !mins) { b.cancelReminders(); return; }
+      b.setFixedReminders(JSON.stringify(list));
+      b.setIntervalReminder(mins);
     });
   }
+  function askPerm() { nat(function (b) { b.requestNotificationPermission(); }); }
+  window.AdhkarWeb = { resync: syncNative };
+
+  /* ---------- reminder state ---------- */
+  function loadRem() {
+    var r = parse(lsGet(KEY_REM), null), old, i, f, m;
+    if (!r) {
+      old = parse(lsGet('adhkar-reminders-v1'), null);
+      if (old) {
+        r = { fixed: [], skippedWeekly: false, iv: { on: false, min: 10, anchor: 0 } };
+        if (isArr(old.items)) for (i = 0; i < old.items.length; i++) {
+          f = old.items[i];
+          if (!f || !validTime(f.time)) continue;
+          if (f.days === 'daily') r.fixed.push({ t: f.time, on: !!old.enabled && old.mode !== 'interval' });
+          else if (old.enabled && old.mode !== 'interval') r.skippedWeekly = true;
+        }
+        if (old.interval) {
+          r.iv.on = !!(old.enabled && old.mode === 'interval' && old.interval.enabled);
+          r.iv.min = old.interval.minutes;
+          r.iv.anchor = old.interval.since;
+        }
+      }
+    }
+    if (r && typeof r === 'object') {
+      skippedWeekly = !!r.skippedWeekly;
+      if (isArr(r.fixed)) {
+        rem.fixed = [];
+        for (i = 0; i < r.fixed.length; i++) {
+          f = r.fixed[i];
+          if (f && validTime(f.t)) { rem.fixed.push({ t: f.t, on: f.on !== false }); }
+        }
+      }
+      if (r.iv && typeof r.iv === 'object') {
+        m = parseInt(r.iv.min, 10);
+        rem.iv.min = (m >= 1 && m <= 1440) ? m : 60;
+        rem.iv.on = !!r.iv.on;
+        rem.iv.anchor = +r.iv.anchor || 0;
+      }
+    }
+    if (rem.iv.on && !rem.iv.anchor) { rem.iv.anchor = Date.now(); }
+  }
+  function validTime(v) { return typeof v === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(v); }
+  function saveRem() { rem.skippedWeekly = skippedWeekly; lsSet(KEY_REM, JSON.stringify(rem)); }
+  function changed() { saveRem(); syncNative(); render(true); }
+
+  function fmt12(t) {
+    var p = t.split(':'), h = +p[0], m = +p[1];
+    return ar(h % 12 || 12) + ':' + ar(pad2(m)) + ' ' + (h < 12 ? 'ص' : 'م');
+  }
+  function cycleOf(now) { return Math.floor((now - rem.iv.anchor) / (rem.iv.min * 60000)); }
+  function startCycle() { lastCycle = rem.iv.on ? cycleOf(Date.now()) : 0; }
+
+  function updateCountdown(now) {
+    var n = $('cd');
+    if (!n || !rem.iv.on) { return; }
+    var ms = rem.iv.min * 60000;
+    var left = ms - (((now - rem.iv.anchor) % ms) + ms) % ms;
+    var b = bridge();
+    if (b && typeof b.nextIntervalAt === 'function') {
+      var due = +b.nextIntervalAt();
+      if (due > 0) left = Math.max(0, due - now);
+    }
+    var s = Math.ceil(left / 1000), h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+    n.textContent = 'التالي بعد ' + ar((h ? pad2(h) + ':' : '') + pad2(m) + ':' + pad2(s % 60));
+  }
+
+  function tick() {
+    try {
+      var now = Date.now(), d = new Date(now), c, hm, key, i;
+      if (!bridge()) {
+        if (rem.iv.on) {
+          c = cycleOf(now);
+          if (c > lastCycle) { lastCycle = c; playSound(); }
+        }
+        hm = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+        key = d.toDateString() + hm;
+        if (key !== lastFixed) {
+          for (i = 0; i < rem.fixed.length; i++) {
+            if (rem.fixed[i].on && rem.fixed[i].t === hm) { lastFixed = key; playSound(); break; }
+          }
+        }
+      }
+      updateCountdown(now);
+    } catch (e) {}
+  }
+
+  /* ---------- reminder screen ---------- */
+  function fixedRow(i) {
+    var f = rem.fixed[i], row = el('div', 'row');
+    row.appendChild(el('span', 'time' + (f.on ? '' : ' off'), fmt12(f.t)));
+    row.appendChild(mkSwitch(f.on, function () {
+      f.on = !f.on;
+      if (f.on) { askPerm(); }
+      changed();
+    }, 'تفعيل ' + fmt12(f.t)));
+    row.appendChild(mkBtn('حذف', 'btn small', true, function () { rem.fixed.splice(i, 1); changed(); }));
+    return row;
+  }
+
+  function renderReminder(keep) {
+    var prev = view.querySelector('.scroll'), top = prev ? prev.scrollTop : 0, i;
+    view.innerHTML = '';
+    var sc = el('div', 'scroll');
+    sc.appendChild(el('h1', 'h1', 'التذكير'));
+
+    var g1 = el('section', 'group');
+    g1.appendChild(el('h2', 'h2', 'مواعيد يومية ثابتة'));
+    if (skippedWeekly) {
+      g1.appendChild(el('p', 'muted', 'المواعيد الأسبوعية من النسخة القديمة لم تُنقل. يمكنك إضافة مواعيد يومية هنا.'));
+      g1.appendChild(mkBtn('تمام', 'btn small', true, function () { skippedWeekly = false; changed(); }));
+    }
+    if (!rem.fixed.length) { g1.appendChild(el('p', 'muted', 'لا توجد مواعيد بعد. أضف وقتًا من الأسفل.')); }
+    for (i = 0; i < rem.fixed.length; i++) { g1.appendChild(fixedRow(i)); }
+    var add = el('div', 'row add');
+    var ti = document.createElement('input');
+    ti.type = 'time'; ti.value = '08:00'; ti.className = 'inp';
+    ti.setAttribute('aria-label', 'وقت التذكير');
+    add.appendChild(ti);
+    add.appendChild(mkBtn('إضافة', 'btn primary', true, function () {
+      var v = ti.value, j;
+      if (!validTime(v)) { return; }
+      for (j = 0; j < rem.fixed.length; j++) { if (rem.fixed[j].t === v) { return; } }
+      rem.fixed.push({ t: v, on: true });
+      rem.fixed.sort(function (a, b) { return a.t < b.t ? -1 : (a.t > b.t ? 1 : 0); });
+      askPerm();
+      changed();
+    }));
+    g1.appendChild(add);
+    sc.appendChild(g1);
+
+    var g2 = el('section', 'group');
+    var h = el('div', 'row');
+    h.appendChild(el('h2', 'h2 grow', 'تذكير متكرر'));
+    h.appendChild(mkSwitch(rem.iv.on, function () {
+      rem.iv.on = !rem.iv.on;
+      if (rem.iv.on) { rem.iv.anchor = Date.now(); startCycle(); askPerm(); }
+      changed();
+    }, 'تفعيل التذكير المتكرر'));
+    g2.appendChild(h);
+    var r2 = el('div', 'row');
+    r2.appendChild(el('span', 'grow', 'كل'));
+    var ni = document.createElement('input');
+    ni.type = 'number'; ni.className = 'inp num'; ni.min = '1'; ni.max = '1440';
+    ni.setAttribute('inputmode', 'numeric');
+    ni.setAttribute('aria-label', 'عدد الدقائق');
+    ni.value = String(rem.iv.min);
+    ni.addEventListener('change', function () {
+      var v = parseInt(ni.value, 10);
+      if (!(v >= 1 && v <= 1440)) { ni.value = String(rem.iv.min); return; }
+      if (v === rem.iv.min) { return; }
+      rem.iv.min = v;
+      rem.iv.anchor = Date.now();
+      startCycle();
+      saveRem();
+      syncNative();
+      updateCountdown(Date.now());
+    });
+    r2.appendChild(ni);
+    r2.appendChild(el('span', '', 'دقيقة'));
+    g2.appendChild(r2);
+    if (rem.iv.on) {
+      var cd = el('div', 'cd');
+      cd.id = 'cd';
+      g2.appendChild(cd);
+    }
+    sc.appendChild(g2);
+
+    var g3 = el('section', 'group');
+    g3.appendChild(mkBtn('جرّب دلوقتي', 'btn big', true, playSound));
+    if (bridge()) {
+      var pb = mkBtn('إعداد أذونات التذكير', 'btn big', true, function () { nat(function (b) { b.openReminderSettings(); }); });
+      pb.style.marginTop = '10px';
+      g3.appendChild(pb);
+      g3.appendChild(el('p', 'muted', 'اسمح بالإشعارات والمنبّهات. ممكن يتأخر التذكير مع توفير البطارية. بعد الإيقاف الإجباري، افتح التطبيق تاني.'));
+    } else {
+      g3.appendChild(el('p', 'muted', 'التذكير يعمل والتطبيق مفتوح فقط.'));
+    }
+    sc.appendChild(g3);
+
+    view.appendChild(sc);
+    updateCountdown(Date.now());
+    if (keep) { sc.scrollTop = top; }
+  }
+
+  function renderEmpty() {
+    view.innerHTML = '';
+    var sc = el('div', 'scroll');
+    sc.appendChild(el('h1', 'h1', 'الأذكار'));
+    sc.appendChild(el('p', 'muted', 'تعذّر تحميل الأذكار.'));
+    view.appendChild(sc);
+  }
+
+  /* ---------- shell ---------- */
+  function sectionCount() { return Math.max(DATA.length, 1); }
+
+  function renderTabs() {
+    var nav = $('tabs'), n = sectionCount(), i, b, label;
+    if (!nav) { return; }
+    nav.innerHTML = '';
+    for (i = 0; i <= n; i++) {
+      label = i === n ? 'التذكير' : (DATA[i] ? DATA[i].title : 'الأذكار');
+      b = el('button', 'tab' + (i === state.t ? ' on' : ''), DATA[i] ? (TAB_SHORT[DATA[i].id] || label) : label);
+      b.setAttribute('aria-label', label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', i === state.t ? 'true' : 'false');
+      (function (idx) { b.addEventListener('click', function () { show(idx); }); })(i);
+      nav.appendChild(b);
+    }
+  }
+
+  function fail() {
+    try {
+      view.innerHTML = '';
+      var sc = el('div', 'scroll');
+      sc.appendChild(el('p', 'muted', 'حدث خطأ غير متوقع.'));
+      sc.appendChild(mkBtn('إعادة المحاولة', 'btn primary big', true, function () { render(false); }));
+      view.appendChild(sc);
+    } catch (e) {}
+  }
+
+  function render(keep) {
+    try {
+      if (state.t >= sectionCount()) { renderReminder(keep); }
+      else if (!DATA.length) { renderEmpty(); }
+      else { renderSection(state.t, keep); }
+    } catch (e) { fail(); }
+  }
+
+  function show(i) {
+    state.t = i;
+    armed = -1;
+    clearTimeout(armTimer);
+    saveState();
+    renderTabs();
+    render(false);
+  }
+
+  function init() {
+    view = $('view');
+    if (!view) { return; }
+    try { DATA = normalize(findRaw()); } catch (e) { DATA = []; }
+    loadState();
+    loadRem();
+    saveRem();
+    if (!(state.t >= 0 && state.t <= sectionCount())) { state.t = 0; }
+    if (/(?:^|[?&])s=reminder(?:&|$)/.test(location.search)) state.t = sectionCount();
+    startCycle();
+    syncNative();
+    renderTabs();
+    render(false);
+    setInterval(tick, 1000);
+  }
+
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { init(); }
 })();
