@@ -1,10 +1,10 @@
-const CACHE = 'adhkar-v10';
+const CACHE = 'adhkar-v11';
 const ASSETS = [
   './',
   'index.html',
-  'styles.css?v=7',
-  'app.js?v=7',
-  'data.js?v=7',
+  'styles.css?v=8',
+  'app.js?v=8',
+  'data.js?v=8',
   'manifest.json',
   'audio/salat.mp3',
   'icons/icon-192.png',
@@ -66,7 +66,7 @@ self.addEventListener('fetch', (event) => {
 /* ---------- تذكير الصلاة على النبي ---------- */
 
 const SALAT_TITLE = 'صلّ على النبي ﷺ';
-const SALAT_BODY = 'اللهم صلّ وسلّم على نبينا محمد';
+const SALAT_BODY = 'اللهم صل على محمد عدد ما ذكره الذاكرون وغفل عن ذكره الغافلون';
 
 self.addEventListener('message', (event) => {
   const data = event.data || {};

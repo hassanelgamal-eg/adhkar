@@ -4,7 +4,7 @@
   var STORE = 'adhkar-v1';
   var REM = 'adhkar-reminders-v1';
   var DIGITS = '٠١٢٣٤٥٦٧٨٩';
-  var SALAT_TEXT = 'اللهم صلّ وسلّم على نبينا محمد';
+  var SALAT_TEXT = 'اللهم صل على محمد عدد ما ذكره الذاكرون وغفل عن ذكره الغافلون';
 
   function ar(n) {
     return String(n).replace(/\d/g, function (d) { return DIGITS[+d]; });
@@ -58,7 +58,7 @@
   var reminderPanel = document.getElementById('reminderPanel');
 
   var TABS = SECTIONS.map(function (s) { return { id: s.id, name: s.name }; })
-    .concat([{ id: 'reminder', name: '⏰ التذكير' }]);
+    .concat([{ id: 'reminder', name: 'التذكير' }]);
 
   function buildTabs() {
     tabsEl.innerHTML = '';
@@ -184,10 +184,6 @@
     sectionHead.hidden = isReminder;
     reminderPanel.hidden = !isReminder;
     if (isReminder) renderReminders(); else buildCards();
-    var activeTab = tabsEl.querySelector('.tab[data-id="' + id + '"]');
-    if (activeTab && activeTab.scrollIntoView) {
-      try { activeTab.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (err) {}
-    }
     try { history.replaceState(null, '', '?s=' + encodeURIComponent(id)); } catch (err) {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -363,9 +359,10 @@
   }
 
   var audioUnlocked = false;
-  function unlockAudio() {
+  function unlockAudio(event) {
     if (audioUnlocked) return;
     audioUnlocked = true;
+    if (event && event.target && event.target.closest && event.target.closest('#remTest')) return;
     try {
       audio.muted = true;
       var p = audio.play();
@@ -519,7 +516,6 @@
   });
 
   remTest.addEventListener('click', function () {
-    unlockAudio();
     playSalat();
     if ('Notification' in window && Notification.permission === 'granted') notifySalat();
   });
