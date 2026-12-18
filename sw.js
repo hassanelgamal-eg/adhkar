@@ -1,4 +1,4 @@
-const CACHE = 'adhkar-v1';
+const CACHE = 'adhkar-v2';
 const ASSETS = [
   './',
   'index.html',
