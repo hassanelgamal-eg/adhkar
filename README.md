@@ -42,7 +42,10 @@
 ## بناء APK جديد
 
 من تبويب Actions في الريبو: اختر `build-apk` ← Run workflow.
-الـAPK الموقّع بيطلع كـartifact اسمه `adhkar-android` (الـAPK بس).
-مفتاح التوقيع محفوظ في GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) — مش في الريبو ومش في أي artifact، والـworkflow بيستخدمه من غير ما يرفعه.
 
-ملحوظة: التطبيق TWA، يعني بيشتغل جوه كروم على أندرويد، وأول فتح محتاج إنترنت.
+التطبيق غلاف WebView: ملفات الموقع بتتحط جوه `assets/www` وقت البناء، والـWebView بيحمّلها من
+`file:///android_asset/www/index.html`. يعني شغال أوفلاين بالكامل من أول تثبيت، ومفيش صلاحية إنترنت في المانيفست أصلاً.
+
+- المصدر الوحيد للمحتوى هو ملفات الريبو نفسها (`index.html`, `app.js`, `data.js`, `styles.css`, `audio/`, `icons/`).
+- مفتاح التوقيع محفوظ في GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) — مش في الريبو ومش في أي artifact.
+- الـAPK الموقّع بيطلع كـartifact اسمه `adhkar-android`، ومعاه artifact تاني `offline-screenshot` فيه سكرين شوت للتطبيق وهو فاتح في وضع الطيران.
