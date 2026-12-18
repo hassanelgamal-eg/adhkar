@@ -4,7 +4,7 @@
 وتذكير بالصلاة على النبي (أوقات محددة أو كل مدة) بصوت وإشعار.
 
 - اللينك: https://hassanelgamal-eg.github.io/adhkar/
-- حزمة أندرويد: تتبني من GitHub Actions (`.github/workflows/build-apk.yml`)، والتوقيع بيتولّد جوه الـbuild.
+- حزمة أندرويد: تتبني من GitHub Actions (`.github/workflows/build-apk.yml`). مفتاح التوقيع محفوظ في GitHub Secrets؛ الـworkflow بيقرأه للتوقيع ويحذفه بعد البناء، ولا يضمّنه في أي artifact.
 
 ## الملفات
 
