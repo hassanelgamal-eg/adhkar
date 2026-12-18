@@ -1,7 +1,8 @@
 name: build-apk
 
-# بيبني حزمة أندرويد (TWA) من التطبيق المنشور على GitHub Pages، ويطلع الـAPK الموقّع كـartifact.
-# مفتاح التوقيع بيتولّد جوه الـworkflow، وبيطلع كـartifact مع باسورده (للتحديثات بعدين).
+# بيبني حزمة أندرويد (TWA) من التطبيق المنشور على GitHub Pages.
+# مفتاح التوقيع بيتقرأ من GitHub Secrets (KEYSTORE_BASE64 + KEYSTORE_PASSWORD + KEY_PASSWORD)
+# ومش بيتولّد هنا، ومش بيطلع كـartifact، ومش بيتحفظ في الريبو.
 
 on:
   workflow_dispatch:
@@ -31,41 +32,36 @@ jobs:
           ln -sfn "$SDK/cmdline-tools/latest" "$SDK/tools" 2>/dev/null || true
           mkdir -p "$HOME/.bubblewrap"
           printf '{"jdkPath":"%s","androidSdkPath":"%s"}\n' "$JAVA_HOME" "$SDK" > "$HOME/.bubblewrap/config.json"
-          cat "$HOME/.bubblewrap/config.json"
-          ls "$SDK" || true
-          ls "$SDK/cmdline-tools" || true
-          ls "$SDK/platforms" || true
           if [ -x "$SDK/cmdline-tools/latest/bin/sdkmanager" ]; then
             yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
-      - name: Generate signing key
+      - name: Restore signing key from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
         run: |
-          PASS="$(openssl rand -hex 12)"
-          echo "KEYSTORE_PASS=$PASS" >> "$GITHUB_ENV"
-          printf '%s\n' "$PASS" > keystore-password.txt
-          keytool -genkeypair -v \
-            -keystore android.keystore -alias adhkar \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass "$PASS" -keypass "$PASS" \
-            -dname "CN=Hassan Elgamal, OU=Adhkar, O=Adhkar, L=Cairo, C=EG"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android.keystore
+          keytool -list -keystore android.keystore -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS"
 
       - name: Build TWA
         env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ env.KEYSTORE_PASS }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ env.KEYSTORE_PASS }}
+          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: yes y | bubblewrap build --skipPwaValidation
 
-      - name: List outputs
-        run: ls -la
+      - name: Show signing certificate
+        run: keytool -printcert -jarfile app-release-signed.apk | grep -E 'Owner|SHA256'
+
+      - name: Remove signing key from the runner
+        if: always()
+        run: rm -f android.keystore
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: adhkar-android
-          path: |
-            app-release-signed.apk
-            assetlinks.json
-            android.keystore
-            keystore-password.txt
+          path: app-release-signed.apk
           if-no-files-found: error
