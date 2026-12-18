@@ -1,4 +1,4 @@
-const CACHE = 'adhkar-v3';
+const CACHE = 'adhkar-v4';
 const ASSETS = [
   './',
   'index.html',
@@ -27,13 +27,21 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// الصفحة: من الشبكة الأول (عشان أي تحديث يوصل فوراً)، ولو مفيش نت نستخدم النسخة المحفوظة.
+// الملفات: من الكاش الأول، وأي ملف جديد يتحفظ.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   if (req.mode === 'navigate') {
     event.respondWith(
-      caches.match('index.html').then((hit) => hit || fetch(req))
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((cache) => cache.put('index.html', copy)).catch(() => {});
+          return res;
+        })
+        .catch(() => caches.match('index.html').then((hit) => hit || caches.match('./')))
     );
     return;
   }
