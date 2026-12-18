@@ -221,10 +221,28 @@
 
   /* ---------- تذكير الصلاة على النبي ---------- */
 
-  var rem = { enabled: false, items: [{ id: 'r1', time: '10:00', days: 'friday' }], fired: {} };
+  var rem = {
+    enabled: false,
+    mode: 'times',
+    items: [{ id: 'r1', time: '10:00', days: 'friday' }],
+    fired: {},
+    interval: { minutes: 10, enabled: false, since: null }
+  };
   try {
     var r = JSON.parse(localStorage.getItem(REM) || 'null');
-    if (r && Array.isArray(r.items)) rem = { enabled: !!r.enabled, items: r.items, fired: r.fired || {} };
+    if (r && typeof r === 'object') {
+      rem.enabled = !!r.enabled;
+      rem.mode = r.mode === 'interval' ? 'interval' : 'times';
+      rem.items = Array.isArray(r.items) ? r.items : rem.items;
+      rem.fired = r.fired || {};
+      if (r.interval && typeof r.interval === 'object') {
+        rem.interval = {
+          minutes: Number(r.interval.minutes) || 10,
+          enabled: !!r.interval.enabled,
+          since: r.interval.since || null
+        };
+      }
+    }
   } catch (e) { /* ignore */ }
 
   function saveRem() {
@@ -233,6 +251,9 @@
   }
 
   var remEnabled = document.getElementById('remEnabled');
+  var remModeEl = document.getElementById('remMode');
+  var timesBlock = document.getElementById('timesBlock');
+  var intervalBlock = document.getElementById('intervalBlock');
   var remList = document.getElementById('remList');
   var remTime = document.getElementById('remTime');
   var remDays = document.getElementById('remDays');
@@ -240,6 +261,9 @@
   var remTest = document.getElementById('remTest');
   var remPerm = document.getElementById('remPerm');
   var remStatus = document.getElementById('remStatus');
+  var intEnabled = document.getElementById('intEnabled');
+  var intMinutes = document.getElementById('intMinutes');
+  var intCountdown = document.getElementById('intCountdown');
   var audio = document.getElementById('remAudio');
 
   var DAY_NAMES = { friday: 'كل جمعة', daily: 'كل يوم', '0': 'الأحد', '1': 'الاتنين', '2': 'الثلاث', '3': 'الأربع', '4': 'الخميس', '6': 'السبت' };
@@ -259,6 +283,15 @@
 
   function renderReminders() {
     remEnabled.checked = !!rem.enabled;
+
+    Array.prototype.forEach.call(remModeEl.querySelectorAll('.seg-btn'), function (b) {
+      var on = b.dataset.mode === rem.mode;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    timesBlock.hidden = rem.mode !== 'times';
+    intervalBlock.hidden = rem.mode !== 'interval';
+
     remList.innerHTML = '';
     rem.items.forEach(function (it) {
       var row = document.createElement('div');
@@ -280,7 +313,25 @@
       empty.textContent = 'مفيش أوقات. زوّد وقت من تحت.';
       remList.appendChild(empty);
     }
+
+    intEnabled.checked = !!rem.interval.enabled;
+    intMinutes.value = String(rem.interval.minutes);
+    updateCountdown();
     updateStatus();
+  }
+
+  function updateCountdown() {
+    if (!intCountdown) return;
+    if (rem.mode !== 'interval') { intCountdown.textContent = ''; return; }
+    if (!rem.enabled) { intCountdown.textContent = 'التذكير مقفول — فعّله من فوق.'; return; }
+    if (!rem.interval.enabled || !rem.interval.since) {
+      intCountdown.textContent = 'التذكير المتكرر مقفول.';
+      return;
+    }
+    var left = rem.interval.minutes * 60000 - (Date.now() - rem.interval.since);
+    if (left <= 0) { intCountdown.textContent = 'جاهز…'; return; }
+    var mins = Math.ceil(left / 60000);
+    intCountdown.textContent = mins <= 1 ? 'الباقي أقل من دقيقة' : 'الباقي ' + ar(mins) + ' دقايق';
   }
 
   function updateStatus() {
@@ -322,7 +373,6 @@
     var p = audio.play();
     if (p && p.catch) {
       p.catch(function () {
-        // fallback: fetch + AudioContext (لو العنصر نفسه اتمنع)
         try {
           var Ctx = window.AudioContext || window.webkitAudioContext;
           if (!Ctx) return;
@@ -362,36 +412,83 @@
     }
   }
 
-  function fireReminder(item) {
+  function fireReminder() {
     playSalat();
     notifySalat();
-    rem.fired[item.id + '@' + todayKey()] = true;
-    saveRem();
   }
 
-  var lastCheck = '';
+  var lastMinute = '';
   function checkDue() {
-    if (!rem.enabled || !rem.items.length) return;
+    if (!rem.enabled) return;
     var now = new Date();
-    var hhmm = pad(now.getHours()) + ':' + pad(now.getMinutes());
-    var stamp = todayKey() + ' ' + hhmm;
-    if (stamp === lastCheck) return;
-    lastCheck = stamp;
-    rem.items.forEach(function (it) {
-      if (!dayMatches(it, now.getDay())) return;
-      if (it.time !== hhmm) return;
-      if (rem.fired[it.id + '@' + todayKey()]) return;
-      fireReminder(it);
-    });
+
+    if (rem.mode === 'times') {
+      var hhmm = pad(now.getHours()) + ':' + pad(now.getMinutes());
+      var stamp = todayKey() + ' ' + hhmm;
+      if (stamp === lastMinute) return;
+      lastMinute = stamp;
+      rem.items.forEach(function (it) {
+        if (!dayMatches(it, now.getDay())) return;
+        if (it.time !== hhmm) return;
+        if (rem.fired[it.id + '@' + todayKey()]) return;
+        rem.fired[it.id + '@' + todayKey()] = true;
+        saveRem();
+        fireReminder();
+      });
+      return;
+    }
+
+    if (rem.mode === 'interval' && rem.interval.enabled && rem.interval.since) {
+      var span = rem.interval.minutes * 60000;
+      var elapsed = Date.now() - rem.interval.since;
+      if (elapsed >= span) {
+        if (elapsed >= span * 2) {
+          rem.interval.since = Date.now();
+        } else {
+          rem.interval.since = Date.now();
+          fireReminder();
+        }
+        saveRem();
+      }
+    }
   }
 
   remEnabled.addEventListener('change', function () {
     rem.enabled = remEnabled.checked;
+    if (rem.enabled && rem.mode === 'interval' && rem.interval.enabled && !rem.interval.since) {
+      rem.interval.since = Date.now();
+    }
     saveRem();
     if (rem.enabled && 'Notification' in window && Notification.permission === 'default') {
-      Notification.requestPermission().then(updateStatus).catch(function () {});
+      Notification.requestPermission().then(function () { updateStatus(); }).catch(function () {});
     }
     updateStatus();
+    updateCountdown();
+  });
+
+  remModeEl.addEventListener('click', function (e) {
+    var btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    rem.mode = btn.dataset.mode === 'interval' ? 'interval' : 'times';
+    if (rem.mode === 'interval' && rem.interval.enabled && !rem.interval.since) {
+      rem.interval.since = Date.now();
+    }
+    saveRem();
+    renderReminders();
+  });
+
+  intEnabled.addEventListener('change', function () {
+    rem.interval.enabled = intEnabled.checked;
+    rem.interval.since = intEnabled.checked ? Date.now() : null;
+    saveRem();
+    updateCountdown();
+  });
+
+  intMinutes.addEventListener('change', function () {
+    rem.interval.minutes = Number(intMinutes.value) || 10;
+    if (rem.interval.enabled) rem.interval.since = Date.now();
+    saveRem();
+    updateCountdown();
   });
 
   remAdd.addEventListener('click', function () {
@@ -436,7 +533,10 @@
     buildCards();
   }
   syncRemToWorker();
-  setInterval(checkDue, 20000);
+  setInterval(checkDue, 15000);
+  setInterval(function () {
+    if (current === 'reminder' && !reminderPanel.hidden) updateCountdown();
+  }, 1000);
   checkDue();
 
   if ('serviceWorker' in navigator) {
