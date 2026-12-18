@@ -99,9 +99,22 @@ jobs:
             adb exec-out screencap -p > offline-airplane.png
             ls -l offline-airplane.png
             echo "net: $(adb shell dumpsys connectivity | grep -m1 'Active default network')"
+            # فحص حفظ التقدّم: نضغط العدّاد، نقفل التطبيق، نفتحه تاني، ونصوّر
+            adb shell input tap 160 605
+            sleep 2
+            adb exec-out screencap -p > counter-tapped.png
+            adb shell am force-stop io.github.hassanelgamal_eg.twa
+            sleep 1
+            adb shell am start -W -n io.github.hassanelgamal_eg.twa/.MainActivity
+            sleep 8
+            adb exec-out screencap -p > after-restart.png
+            ls -l *.png
 
       - uses: actions/upload-artifact@v4
         with:
           name: offline-screenshot
-          path: offline-airplane.png
+          path: |
+            offline-airplane.png
+            counter-tapped.png
+            after-restart.png
           if-no-files-found: warn
