@@ -97,7 +97,8 @@ jobs:
             adb shell am start -W -n io.github.hassanelgamal_eg.twa/.MainActivity
             sleep 10
             adb exec-out screencap -p > offline-airplane.png
-            ls -l offline-airplane.png
+            python3 tests/emulator-smoke.py
+            ls -l offline-airplane.png emulator-hierarchy.xml
             echo "net: $(adb shell dumpsys connectivity | grep -m1 'Active default network')"
             # فحص حفظ التقدّم: نضغط العدّاد، نقفل التطبيق، نفتحه تاني، ونصوّر
             adb shell input tap 160 605
@@ -117,4 +118,5 @@ jobs:
             offline-airplane.png
             counter-tapped.png
             after-restart.png
+            emulator-hierarchy.xml
           if-no-files-found: warn
