@@ -42,6 +42,7 @@
 ## بناء APK جديد
 
 من تبويب Actions في الريبو: اختر `build-apk` ← Run workflow.
-الـAPK الموقّع بيطلع كـartifact اسمه `adhkar-android` مع مفتاح التوقيع وباسورده (مهم للتحديثات: لازم نفس المفتاح).
+الـAPK الموقّع بيطلع كـartifact اسمه `adhkar-android` (الـAPK بس).
+مفتاح التوقيع محفوظ في GitHub Secrets (`KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`) — مش في الريبو ومش في أي artifact، والـworkflow بيستخدمه من غير ما يرفعه.
 
 ملحوظة: التطبيق TWA، يعني بيشتغل جوه كروم على أندرويد، وأول فتح محتاج إنترنت.
