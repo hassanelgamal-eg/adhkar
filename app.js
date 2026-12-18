@@ -184,6 +184,10 @@
     sectionHead.hidden = isReminder;
     reminderPanel.hidden = !isReminder;
     if (isReminder) renderReminders(); else buildCards();
+    var activeTab = tabsEl.querySelector('.tab[data-id="' + id + '"]');
+    if (activeTab && activeTab.scrollIntoView) {
+      try { activeTab.scrollIntoView({ inline: 'center', block: 'nearest' }); } catch (err) {}
+    }
     try { history.replaceState(null, '', '?s=' + encodeURIComponent(id)); } catch (err) {}
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
