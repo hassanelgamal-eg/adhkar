@@ -18,6 +18,8 @@
     after_prayer: 'بعد الصلاة', afterPrayer: 'بعد الصلاة', prayer: 'بعد الصلاة'
   };
 
+  var TAB_SHORT = { morning: 'الصباح', evening: 'المساء', sleep: 'النوم', after: 'بعد الصلاة' };
+
   var view = null;
   var DATA = [];
   var state = { p: {}, c: {}, t: 0 };
@@ -229,8 +231,14 @@
     var dock = el('div', 'dock');
     var btn = el('button', 'count' + (isDone ? ' is-done' : ''));
     btn.type = 'button';
-    btn.appendChild(el('span', 'count-main', isDone ? 'تم' : ar(cnt)));
-    btn.appendChild(el('span', 'count-sub', isDone ? (it.count > 1 ? ar(it.count) + ' من ' + ar(it.count) : '') : 'من ' + ar(it.count)));
+    var countLine = el('span', 'count-line');
+    countLine.appendChild(el('span', 'count-main', isDone ? 'تم' : ar(cnt)));
+    var sub = isDone ? (it.count > 1 ? ar(it.count) + ' من ' + ar(it.count) : '') : 'من ' + ar(it.count);
+    if (sub) {
+      countLine.appendChild(document.createTextNode(' '));
+      countLine.appendChild(el('span', 'count-sub', sub));
+    }
+    btn.appendChild(countLine);
     btn.addEventListener('click', function () {
       if (isDone) { return; }
       vib();
@@ -471,7 +479,8 @@
     nav.innerHTML = '';
     for (i = 0; i <= n; i++) {
       label = i === n ? 'التذكير' : (DATA[i] ? DATA[i].title : 'الأذكار');
-      b = el('button', 'tab' + (i === state.t ? ' on' : ''), label);
+      b = el('button', 'tab' + (i === state.t ? ' on' : ''), DATA[i] ? (TAB_SHORT[DATA[i].id] || label) : label);
+      b.setAttribute('aria-label', label);
       b.type = 'button';
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-selected', i === state.t ? 'true' : 'false');

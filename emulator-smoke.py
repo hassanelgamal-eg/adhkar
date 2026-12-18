@@ -12,6 +12,7 @@ ACTIVITY = PKG + '/.MainActivity'
 TITLE = 'صلّ على النبي ﷺ'
 BODY = 'اللهم صل على محمد عدد ما ذكره الذاكرون وغفل عن ذكره الغافلون'
 TAB_NAMES = ('أذكار الصباح', 'أذكار المساء', 'أذكار النوم', 'بعد الصلاة', 'التذكير')
+TAB_SHORT = ('الصباح', 'المساء', 'النوم', 'بعد الصلاة', 'التذكير')
 ACTUAL_APK = 'adhkar.apk'
 LOG = []
 
@@ -71,6 +72,18 @@ def ui(label, seconds=20):
 
 def tap(label):
     tap_node(ui(label))
+
+
+def tap_tab(name):
+    names = {name, TAB_SHORT[TAB_NAMES.index(name)]}
+    def tab():
+        for group in hierarchy().iter('node'):
+            if group.get('class') != 'android.widget.TabWidget': continue
+            for node in group.iter('node'):
+                if names.intersection((node.get('text') or '', node.get('content-desc') or '')):
+                    return (node,)
+        return None
+    tap_node(wait_for(tab, 18, 'Missing tab: ' + name)[0])
 
 
 def count_value(value):
@@ -158,19 +171,19 @@ def main():
     start()
     ui(TAB_NAMES[0]); ui('التالي'); shot('adhkar-section')
     for name in TAB_NAMES:
-        tap(name)
+        tap_tab(name)
         root = hierarchy()
-        assert sum(text(n) == name for n in root.iter('node')) >= 2, name
+        assert any(n.get('class') == 'android.widget.TextView' and text(n) == name for n in root.iter('node')), name
         if name != TAB_NAMES[-1]: assert has(root, 'التالي'), name
     record(f'PASS Android API {sdk}, airplane mode with no active default network, all five tabs')
 
-    tap(TAB_NAMES[0]); tap('التالي')
+    tap_tab(TAB_NAMES[0]); tap('التالي')
     tap_count('٠'); count_value('١'); shot('adhkar-counter')
     tap('تراجع'); count_value('٠'); tap_count('٠'); count_value('١')
     shell('am', 'force-stop', PKG); start(); count_value('١')
     record('PASS count, undo and count persistence after force-stop and relaunch')
 
-    tap(TAB_NAMES[-1]); ui('جرّب دلوقتي'); shot('adhkar-reminder')
+    tap_tab(TAB_NAMES[-1]); ui('جرّب دلوقتي'); shot('adhkar-reminder')
     tap('جرّب دلوقتي')
     # AudioService logs active tracks including the package's UID on AOSP.
     package_dump = shell('dumpsys', 'package', PKG)
@@ -222,6 +235,12 @@ def main():
     tap('تفعيل التذكير المتكرر')
     wait_for(lambda: not interval_alarm(), 12, 'Disabling interval did not cancel alarm')
     record('PASS relaunch restored alarm; disabling reminder cancelled it')
+
+    tap('إضافة')
+    wait_for(alarms, 12, 'Adding a fixed daily time did not schedule an Android alarm')
+    tap('حذف')
+    wait_for(lambda: not alarms(), 12, 'Removing the daily time did not cancel its alarm')
+    record('PASS a fixed daily time registers an Android alarm; removing it cancels the alarm')
     crash_log()
     record('PASS no Android crashes or uncaught WebView errors observed during this smoke test')
 
